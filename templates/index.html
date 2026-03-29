@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Biblioteca Municipal Dom Casmurro</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; color: #333; }
+    header {
+      background: #1a3a5c; color: white;
+      padding: 20px 40px; display: flex; align-items: center; gap: 20px;
+    }
+    header img { height: 70px; }
+    header h1 { font-size: 1.6rem; }
+    header p  { font-size: 0.9rem; opacity: 0.8; }
+    .container { max-width: 1100px; margin: 30px auto; padding: 0 20px; }
+    .busca { margin-bottom: 20px; }
+    .busca input {
+      width: 100%; padding: 10px 16px;
+      border: 1px solid #ccc; border-radius: 8px; font-size: 1rem;
+    }
+    table {
+      width: 100%; border-collapse: collapse; background: white;
+      border-radius: 10px; overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    thead { background: #1a3a5c; color: white; }
+    th, td { padding: 12px 16px; text-align: left; }
+    tr:nth-child(even) { background: #f7f9fc; }
+    tr:hover { background: #eef3fa; }
+    .badge { padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: bold; }
+    .badge.disponivel { background: #d4edda; color: #155724; }
+    .badge.emprestado { background: #f8d7da; color: #721c24; }
+    button.reservar {
+      background: #1a6e3c; color: white; border: none;
+      padding: 7px 16px; border-radius: 6px; cursor: pointer; font-size: 0.85rem;
+    }
+    button.reservar:disabled { background: #aaa; cursor: not-allowed; }
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 100;
+    }
+    .modal-overlay.ativo { display: flex; }
+    .modal {
+      background: white; border-radius: 12px; padding: 30px;
+      max-width: 420px; width: 90%; text-align: center;
+    }
+    .modal h2 { margin-bottom: 10px; color: #1a3a5c; }
+    .modal p  { margin: 6px 0; font-size: 0.95rem; }
+    .modal button {
+      margin-top: 20px; padding: 10px 30px;
+      background: #1a3a5c; color: white; border: none;
+      border-radius: 8px; cursor: pointer; font-size: 1rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <img src="https://via.placeholder.com/70x70?text=LOGO" alt="Logo">
+  <div>
+    <h1>Biblioteca Municipal Dom Casmurro</h1>
+    <p>Sistema de Gerenciamento de Empréstimos</p>
+  </div>
+</header>
+
+<div class="container">
+  <div class="busca">
+    <input type="text" id="busca" placeholder="Buscar por título ou autor...">
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Título</th><th>Autor</th><th>Editora</th><th>Ano</th>
+        <th>Páginas</th><th>Status</th><th>Devolução</th><th>Ação</th>
+      </tr>
+    </thead>
+    <tbody id="tabela-livros"></tbody>
+  </table>
+</div>
+
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal">
+    <h2 id="modal-titulo"></h2>
+    <p id="modal-msg"></p>
+    <p id="modal-emp"></p>
+    <p id="modal-dev"></p>
+    <button onclick="fecharModal()">Fechar</button>
+  </div>
+</div>
+
+<script>
+  let todosLivros = [];
+
+  async function carregarLivros() {
+    const res = await fetch("/livros");
+    todosLivros = await res.json();
+    renderizarTabela(todosLivros);
+  }
+
+  function renderizarTabela(livros) {
+    const tbody = document.getElementById("tabela-livros");
+    tbody.innerHTML = "";
+    livros.forEach(livro => {
+      const disponivel = livro.disponivel === "S";
+      const badge = disponivel
+        ? '<span class="badge disponivel">Disponível</span>'
+        : '<span class="badge emprestado">Emprestado</span>';
+      tbody.innerHTML += `
+        <tr>
+          <td>${livro.titulo}</td>
+          <td>${livro.autor}</td>
+          <td>${livro.editora || "—"}</td>
+          <td>${livro.ano_publicacao || "—"}</td>
+          <td>${livro.num_paginas || "—"}</td>
+          <td>${badge}</td>
+          <td>${livro.data_devolucao || "—"}</td>
+          <td>
+            <button class="reservar"
+              onclick="reservar(${livro.id}, '${livro.titulo}')"
+              ${disponivel ? "" : "disabled"}>
+              Reservar
+            </button>
+          </td>
+        </tr>`;
+    });
+  }
+
+  document.getElementById("busca").addEventListener("input", function() {
+    const termo = this.value.toLowerCase();
+    const filtrados = todosLivros.filter(l =>
+      l.titulo.toLowerCase().includes(termo) ||
+      l.autor.toLowerCase().includes(termo)
+    );
+    renderizarTabela(filtrados);
+  });
+
+  async function reservar(id, titulo) {
+    const res = await fetch(`/reservar/${id}`, { method: "POST" });
+    const data = await res.json();
+    document.getElementById("modal-titulo").textContent = titulo;
+    if (res.ok) {
+      document.getElementById("modal-msg").textContent = "Reserva realizada com sucesso!";
+      document.getElementById("modal-emp").textContent = "Empréstimo: " + data.data_emprestimo;
+      document.getElementById("modal-dev").textContent = "Devolução até: " + data.data_devolucao;
+    } else {
+      document.getElementById("modal-msg").textContent = data.erro;
+      document.getElementById("modal-emp").textContent = "";
+      document.getElementById("modal-dev").textContent = "";
+    }
+    document.getElementById("modal-overlay").classList.add("ativo");
+    carregarLivros();
+  }
+
+  function fecharModal() {
+    document.getElementById("modal-overlay").classList.remove("ativo");
+  }
+
+  carregarLivros();
+</script>
+</body>
+</html>
